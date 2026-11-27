@@ -50,6 +50,18 @@
     }
   }
 
+  /* "gaveta": sobe do rodapé. Só transform (sem opacidade), para a gaveta nunca
+     ficar invisível se a animação não rodar. */
+  --animate-gaveta: gaveta 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  @keyframes gaveta {
+    from {
+      transform: translateY(40%);
+    }
+    to {
+      transform: none;
+    }
+  }
+
   --animate-surge: surge 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   @keyframes surge {
     from {
@@ -64,6 +76,12 @@
 }
 
 @layer base {
+  /* Trava a rolagem da página só enquanto um <dialog> modal está aberto.
+     Por ser CSS puro, destrava sozinho ao fechar (não há estado para ficar preso). */
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
+
   html {
     -webkit-tap-highlight-color: transparent;
     text-size-adjust: 100%;
