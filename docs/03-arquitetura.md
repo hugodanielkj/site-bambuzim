@@ -69,7 +69,10 @@ erDiagram
     text brand
     text store "só no painel"
     int price_cents "> 0"
-    text[] sizes
+    text[] sizes "ou ['Único']"
+    product_audience audience "bebes | adultos"
+    text category "slug de domain/catalog.ts"
+    product_gender gender "feminino | masculino | unissex"
     bool is_visible
   }
   product_photos {
@@ -108,6 +111,7 @@ erDiagram
 ```
 
 - **Dinheiro em centavos (int).** Nunca float.
+- **Catálogo:** `audience` e `gender` são enums do Postgres; `category` é texto validado pela taxonomia em `src/domain/catalog.ts` (ver [ADR 0008](adr/0008-taxonomia-do-catalogo-em-codigo.md)). A vitrine filtra em memória com `filterCatalog`/`catalogFacets`, que são funções puras e testadas.
 - **Snapshot nos itens.** O pedido é um documento histórico.
 - **Dois identificadores de pedido:** `code` curto (humano, vai no Pix e no WhatsApp) e `public_token` longo e aleatório (URL). Ninguém consegue "chutar" o pedido de outra cliente.
 - **Concorrência:** mudanças de status usam `SELECT … FOR UPDATE` na transação.

@@ -27,6 +27,7 @@ import {
   saveProduct,
   setProductVisibility,
   type PhotoSlot,
+  type ProductInput,
 } from "@/server/services/products.service";
 import { getStoreSettings, updateStoreSettings } from "@/server/services/settings.service";
 
@@ -125,6 +126,9 @@ export async function saveProductAction(
           store: String(formData.get("store") ?? ""),
           priceCents,
           sizes: formData.getAll("sizes").map(String),
+          audience: String(formData.get("audience") ?? "") as ProductInput["audience"],
+          category: String(formData.get("category") ?? ""),
+          gender: String(formData.get("gender") ?? "") as ProductInput["gender"],
           isVisible: formData.get("isVisible") !== "false",
         },
       });

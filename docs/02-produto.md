@@ -16,8 +16,14 @@ Grupo do WhatsApp ──link──► Vitrine ──► Peça ──(tamanho)─
      ──► acompanha pelo link: Pix ✓ → Compra na loja ✓ → Retirada
 ```
 
-- **Vitrine** (`/`): novidades mais recentes primeiro, filtro por tamanho e o "como funciona" em 3 passos.
-- **Peça** (`/p/:id`): galeria deslizável (até 5 fotos), escolha de tamanho e botão fixo no rodapé.
+- **Vitrine** (`/`): novidades mais recentes primeiro e o "como funciona" em 3 passos. Os filtros ficam em três níveis, do mais importante ao mais fino:
+  1. **Para quem** (seletor principal): **Bebês** | **Mamães & papais**. Só aparece se houver peças nos dois.
+  2. **Tipo** (fileira de chips sempre à vista): Roupas, Mochilas, Garrafinhas, Acessórios para bebês; Relógios, Perfumes, Beleza, Óculos, Bolsas, Lingerie & pijamas, Roupas, Acessórios para os adultos.
+  3. **Filtros** (gaveta que sobe do rodapé): **gênero** (Menina/Menino ou Mamãe/Papai; as peças unissex aparecem nos dois) e **tamanho**. O botão mostra quantos filtros estão ativos e "Ver N peças".
+
+  Só aparecem opções que têm peças, e cada grupo considera os outros filtros ativos, para nunca levar a uma vitrine vazia. Os filtros ficam na URL (`?para=adultos&tipo=relogios`), então um link filtrado pode ser mandado no grupo.
+
+- **Peça** (`/p/:id`): galeria deslizável (até 5 fotos), escolha de tamanho e botão fixo no rodapé. Se a cliente tocar em "Escolha o tamanho" sem ter escolhido, a tela rola até os tamanhos e eles balançam com um contorno pêssego. Produto de **tamanho único** (garrafinha, perfume, relógio) não mostra a escolha.
 - **Sacola** (`/sacola`): quantidades, total, nome e WhatsApp.
 - **Pedido** (`/pedido/:token`): o botão principal é **Copiar código Pix** (no celular, o QR fica na mesma tela, então copiar é o caminho natural). O QR fica disponível para quem paga de outro aparelho.
 
@@ -36,17 +42,19 @@ Na entrega: Pedido → "Avisar que chegou" (WhatsApp pronto) → "Cliente retiro
 
 ## Regras de negócio
 
-| Regra                                                                                                         | Onde                                   |
-| ------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| Venda **sob demanda**: não há estoque nem reserva; várias clientes podem comprar a mesma peça/tamanho.        | `orders.service.createOrder`           |
-| Preço, nome e loja do pedido vêm **sempre do banco**, nunca do navegador.                                     | `createOrder`                          |
-| O pedido guarda **cópia** (snapshot) de nome, preço, loja e foto. Editar ou apagar a peça não altera pedidos. | `order_items`                          |
-| Linhas repetidas (mesma peça + tamanho) são somadas; máximo 10 unidades por linha e 30 linhas.                | `createOrder`                          |
-| Com **pedidos encerrados**, a vitrine continua visível, mas o checkout é recusado.                            | `settings.ordersOpen`                  |
-| V só marca peças como compradas em **pedidos pagos**.                                                         | `setItemsStatus`                       |
-| O pedido fica **pronto para retirar** quando não há peça pendente e pelo menos uma foi comprada.              | `domain/order-status.ts`               |
-| **Peça não encontrada** gera valor a reembolsar, visível para V e para a cliente, até V marcar "reembolsado". | `refundDueCents`                       |
-| "Já paguei" é idempotente; V pode voltar o pedido para "aguardando" ("Não encontrei o Pix").                  | `reportPayment`, `rejectPaymentReport` |
+| Regra                                                                                                                                                              | Onde                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- |
+| Toda peça tem **público** (bebês / mamães & papais), **tipo** (da lista do público) e **gênero** (feminino, masculino, unissex). Tipo de outro público é recusado. | `productInputSchema`, `domain/catalog.ts` |
+| **Tamanho único** é o tamanho `Único`, que não se mistura com outros. Tipos como garrafinha, perfume e relógio já vêm com ele no cadastro.                         | `domain/catalog.ts`, `ProductForm`        |
+| Venda **sob demanda**: não há estoque nem reserva; várias clientes podem comprar a mesma peça/tamanho.                                                             | `orders.service.createOrder`              |
+| Preço, nome e loja do pedido vêm **sempre do banco**, nunca do navegador.                                                                                          | `createOrder`                             |
+| O pedido guarda **cópia** (snapshot) de nome, preço, loja e foto. Editar ou apagar a peça não altera pedidos.                                                      | `order_items`                             |
+| Linhas repetidas (mesma peça + tamanho) são somadas; máximo 10 unidades por linha e 30 linhas.                                                                     | `createOrder`                             |
+| Com **pedidos encerrados**, a vitrine continua visível, mas o checkout é recusado.                                                                                 | `settings.ordersOpen`                     |
+| V só marca peças como compradas em **pedidos pagos**.                                                                                                              | `setItemsStatus`                          |
+| O pedido fica **pronto para retirar** quando não há peça pendente e pelo menos uma foi comprada.                                                                   | `domain/order-status.ts`                  |
+| **Peça não encontrada** gera valor a reembolsar, visível para V e para a cliente, até V marcar "reembolsado".                                                      | `refundDueCents`                          |
+| "Já paguei" é idempotente; V pode voltar o pedido para "aguardando" ("Não encontrei o Pix").                                                                       | `reportPayment`, `rejectPaymentReport`    |
 
 ### Estados do pedido
 

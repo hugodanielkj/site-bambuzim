@@ -1,6 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { z } from "zod";
+import {
+  AUDIENCES,
+  GENDERS,
+  ONE_SIZE,
+  catalogFacets,
+  filterCatalog,
+  findCategory,
+  type CatalogFacets,
+  type CatalogFilter,
+} from "@/domain/catalog";
 import { MAX_SIZE_LABEL_LENGTH, sortSizes } from "@/domain/sizes";
 import { db } from "../db/client";
 import { orderItems, productPhotos, products } from "../db/schema";
@@ -35,25 +45,29 @@ async function attachPhotos(rows: (typeof products.$inferSelect)[]): Promise<Pro
   return rows.map((r) => ({ ...r, photos: byProduct.get(r.id) ?? [] }));
 }
 
-/** Vitrine: só peças visíveis, mais novas primeiro, filtráveis por tamanho. */
-export async function listVisibleProducts(filter: { size?: string } = {}): Promise<Product[]> {
-  const conditions = [eq(products.isVisible, true)];
-  if (filter.size) conditions.push(sql`${filter.size} = ANY(${products.sizes})`);
+/** Vitrine: só peças visíveis, mais novas primeiro. */
+export async function listVisibleProducts(): Promise<Product[]> {
   const rows = await db()
     .select()
     .from(products)
-    .where(and(...conditions))
+    .where(eq(products.isVisible, true))
     .orderBy(desc(products.createdAt));
   return attachPhotos(rows);
 }
 
-/** Tamanhos que existem na vitrine agora (para os filtros). */
-export async function listVisibleSizes(): Promise<string[]> {
-  const rows = await db()
-    .select({ size: sql<string>`DISTINCT unnest(${products.sizes})` })
-    .from(products)
-    .where(eq(products.isVisible, true));
-  return sortSizes(rows.map((r) => r.size));
+/**
+ * Vitrine filtrada + opções de filtro disponíveis.
+ * O catálogo de uma rodada tem dezenas/centenas de peças: filtrar em memória mantém
+ * a regra num só lugar (domain/catalog.ts, testada) e permite calcular as opções.
+ */
+export async function getCatalog(
+  filter: CatalogFilter,
+): Promise<{ products: Product[]; facets: CatalogFacets }> {
+  const all = await listVisibleProducts();
+  return {
+    products: filterCatalog(all, filter),
+    facets: catalogFacets(all, filter, sortSizes),
+  };
 }
 
 export async function getProduct(
@@ -96,23 +110,35 @@ export async function listKnownStoresAndBrands(): Promise<{
   };
 }
 
-export const productInputSchema = z.object({
-  name: z.string().trim().min(2, "Dê um nome para a peça").max(80, "Nome muito longo"),
-  brand: z.string().trim().max(40),
-  description: z.string().trim().max(500),
-  store: z.string().trim().max(80),
-  priceCents: z
-    .number({ message: "Informe o preço" })
-    .int()
-    .positive("Informe o preço")
-    .max(10_000_00, "Preço muito alto"),
-  sizes: z
-    .array(z.string().trim().min(1).max(MAX_SIZE_LABEL_LENGTH))
-    .min(1, "Escolha pelo menos um tamanho")
-    .max(25)
-    .transform(sortSizes),
-  isVisible: z.boolean(),
-});
+export const productInputSchema = z
+  .object({
+    name: z.string().trim().min(2, "Dê um nome para a peça").max(80, "Nome muito longo"),
+    brand: z.string().trim().max(40),
+    description: z.string().trim().max(500),
+    store: z.string().trim().max(80),
+    priceCents: z
+      .number({ message: "Informe o preço" })
+      .int()
+      .positive("Informe o preço")
+      .max(10_000_00, "Preço muito alto"),
+    sizes: z
+      .array(z.string().trim().min(1).max(MAX_SIZE_LABEL_LENGTH))
+      .min(1, "Escolha pelo menos um tamanho")
+      .max(25)
+      .transform((sizes) => {
+        const sorted = sortSizes(sizes);
+        // "Único" não se mistura com outros tamanhos.
+        return sorted.length > 1 ? sorted.filter((s) => s !== ONE_SIZE) : sorted;
+      }),
+    audience: z.enum(AUDIENCES, { message: "Escolha para quem é" }),
+    category: z.string().trim().min(1, "Escolha o tipo de produto"),
+    gender: z.enum(GENDERS, { message: "Escolha o gênero" }),
+    isVisible: z.boolean(),
+  })
+  .refine((p) => findCategory(p.audience, p.category), {
+    message: "Esse tipo de produto não existe para esse público",
+    path: ["category"],
+  });
 export type ProductInput = z.input<typeof productInputSchema>;
 
 /** Ordem final das fotos: fotos já existentes (por id) ou novas (índice em `newFiles`). */

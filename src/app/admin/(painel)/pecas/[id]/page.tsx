@@ -37,6 +37,9 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
           store: product.store,
           priceCents: product.priceCents,
           sizes: product.sizes,
+          audience: product.audience,
+          category: product.category,
+          gender: product.gender,
           isVisible: product.isVisible,
           photos: product.photos.map((p) => ({ id: p.id, url: photoUrl(p.storageKey) })),
         }}

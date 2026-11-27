@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { BagIcon, CheckIcon } from "@/components/icons";
 import { buttonClasses, chipClasses, cx } from "@/components/ui";
+import { isOneSize } from "@/domain/catalog";
 import { formatBRL } from "@/domain/money";
 import { cart, useCartCount } from "@/lib/cart";
 
@@ -20,20 +21,25 @@ type Props = {
 
 /**
  * Escolha de tamanho + botão fixo no rodapé (polegar alcança fácil).
- * Um único tamanho já vem selecionado: menos um toque para a cliente.
+ * - Um único tamanho já vem selecionado: menos um toque para a cliente.
+ * - Produto de tamanho único (garrafinha, perfume) nem mostra a escolha.
+ * - Tocar no botão sem tamanho leva a tela até os tamanhos e chama atenção para eles.
  */
 export function AddToBag({ product, ordersOpen }: Props) {
+  const oneSize = isOneSize(product.sizes);
   const [size, setSize] = useState<string | null>(
     product.sizes.length === 1 ? product.sizes[0]! : null,
   );
   const [justAdded, setJustAdded] = useState(false);
-  const [nudge, setNudge] = useState(false);
+  const [nudge, setNudge] = useState(0);
+  const sizesRef = useRef<HTMLFieldSetElement>(null);
   const count = useCartCount();
 
   const add = () => {
     if (!size) {
-      setNudge(true);
-      setTimeout(() => setNudge(false), 600);
+      sizesRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      // muda a "key" da animação para ela tocar de novo a cada toque
+      setNudge((n) => n + 1);
       return;
     }
     cart.add({
@@ -48,32 +54,45 @@ export function AddToBag({ product, ordersOpen }: Props) {
 
   return (
     <>
-      <fieldset className="mt-7">
-        <legend className="mb-3 flex w-full items-baseline justify-between">
-          <span className="text-oliva text-sm font-semibold">Tamanho</span>
-          {!size && (
-            <span className={cx("text-musgo text-xs", nudge && "text-pessego-700")}>
-              escolha um
-            </span>
-          )}
-        </legend>
-        <div className={cx("flex flex-wrap gap-2", nudge && "animate-[surge_300ms]")}>
-          {product.sizes.map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => {
-                setSize(s);
-                setJustAdded(false);
-              }}
-              aria-pressed={size === s}
-              className={chipClasses(size === s)}
-            >
-              {s}
-            </button>
-          ))}
-        </div>
-      </fieldset>
+      {!oneSize && (
+        <fieldset ref={sizesRef} className="mt-7 scroll-mt-24">
+          <legend className="mb-3 flex w-full items-baseline justify-between">
+            <span className="text-oliva text-sm font-semibold">Tamanho</span>
+            {!size && (
+              <span
+                className={cx(
+                  "text-xs transition-colors",
+                  nudge ? "text-pessego-700 font-semibold" : "text-musgo",
+                )}
+              >
+                escolha um
+              </span>
+            )}
+          </legend>
+          <div
+            key={nudge}
+            className={cx(
+              "-m-1.5 flex flex-wrap gap-2 rounded-3xl p-1.5 transition-shadow duration-300",
+              nudge > 0 && !size && "animate-chamar ring-pessego/40 ring-2",
+            )}
+          >
+            {product.sizes.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => {
+                  setSize(s);
+                  setJustAdded(false);
+                }}
+                aria-pressed={size === s}
+                className={chipClasses(size === s)}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
 
       <div className="bg-creme/90 pb-safe shadow-flutua fixed inset-x-0 bottom-0 z-30 mx-auto max-w-xl px-5 pt-3 backdrop-blur-md">
         {!ordersOpen ? (
@@ -84,7 +103,7 @@ export function AddToBag({ product, ordersOpen }: Props) {
               <span className="bg-salvia-100 grid size-6 place-items-center rounded-full">
                 <CheckIcon size={14} />
               </span>
-              {size} adicionado à sacola
+              {oneSize ? "Adicionado à sacola" : `${size} adicionado à sacola`}
             </p>
             <div className="grid grid-cols-2 gap-2">
               <Link href="/" className={cx(buttonClasses("secondary"), "whitespace-nowrap")}>
@@ -98,7 +117,11 @@ export function AddToBag({ product, ordersOpen }: Props) {
         ) : (
           <button type="button" onClick={add} className={buttonClasses("primary", "lg", true)}>
             <BagIcon size={20} />
-            {size ? `Adicionar ${size} · ${formatBRL(product.priceCents)}` : "Escolha o tamanho"}
+            {!size
+              ? "Escolha o tamanho"
+              : oneSize
+                ? `Adicionar · ${formatBRL(product.priceCents)}`
+                : `Adicionar ${size} · ${formatBRL(product.priceCents)}`}
           </button>
         )}
       </div>

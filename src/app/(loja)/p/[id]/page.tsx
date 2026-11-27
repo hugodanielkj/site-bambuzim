@@ -5,6 +5,7 @@ import { ChevronLeftIcon } from "@/components/icons";
 import { AddToBag } from "@/components/store/add-to-bag";
 import { Gallery } from "@/components/store/gallery";
 import { Divider } from "@/components/ui";
+import { isOneSize } from "@/domain/catalog";
 import { formatBRL } from "@/domain/money";
 import { publicUrl } from "@/server/env";
 import { getProduct } from "@/server/services/products.service";
@@ -18,7 +19,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const product = await getProduct((await params).id);
   if (!product) return { title: "Peça não encontrada" };
   const cover = product.photos[0];
-  const description = `${formatBRL(product.priceCents)} · Tamanhos ${product.sizes.join(", ")}`;
+  const description = isOneSize(product.sizes)
+    ? formatBRL(product.priceCents)
+    : `${formatBRL(product.priceCents)} · Tamanhos ${product.sizes.join(", ")}`;
   return {
     title: product.name,
     description,

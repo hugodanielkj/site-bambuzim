@@ -11,6 +11,7 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
+import { AUDIENCES, GENDERS } from "@/domain/catalog";
 import { ITEM_STATUSES, ORDER_STATUSES } from "@/domain/order-status";
 
 const timestamps = {
@@ -23,6 +24,8 @@ const timestamps = {
 
 export const orderStatusEnum = pgEnum("order_status", ORDER_STATUSES);
 export const itemStatusEnum = pgEnum("order_item_status", ITEM_STATUSES);
+export const audienceEnum = pgEnum("product_audience", AUDIENCES);
+export const genderEnum = pgEnum("product_gender", GENDERS);
 
 /** Peça publicada pela V. Vendida sob demanda: não há controle de estoque. */
 export const products = pgTable(
@@ -36,6 +39,11 @@ export const products = pgTable(
     store: text("store").notNull().default(""),
     priceCents: integer("price_cents").notNull(),
     sizes: text("sizes").array().notNull(),
+    /** Para quem: bebês ou mamães & papais. */
+    audience: audienceEnum("audience").notNull().default("bebes"),
+    /** Tipo (slug da taxonomia em domain/catalog.ts). Texto para não exigir migração por tipo novo. */
+    category: text("category").notNull().default("roupas"),
+    gender: genderEnum("gender").notNull().default("unissex"),
     isVisible: boolean("is_visible").notNull().default(true),
     ...timestamps,
   },

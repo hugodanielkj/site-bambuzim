@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ActionButton } from "@/components/admin/action-button";
 import { EyeIcon, EyeOffIcon, PlusIcon } from "@/components/icons";
 import { LinkButton, cx } from "@/components/ui";
+import { categoryLabel } from "@/domain/catalog";
 import { formatBRL } from "@/domain/money";
 import { listAllProducts } from "@/server/services/products.service";
 import { photoUrl } from "@/server/storage/images";
@@ -50,7 +51,7 @@ export default async function AdminProductsPage() {
                 </div>
                 <p className="mt-2 truncate text-sm font-semibold">{p.name}</p>
                 <p className="text-musgo text-xs">
-                  {formatBRL(p.priceCents)} · {p.sizes.join(" ")}
+                  {formatBRL(p.priceCents)} · {categoryLabel(p.audience, p.category)}
                 </p>
               </Link>
               <ActionButton

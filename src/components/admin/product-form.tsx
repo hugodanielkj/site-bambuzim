@@ -17,12 +17,22 @@ import {
   cx,
   inputClasses,
 } from "@/components/ui";
+import {
+  AUDIENCES,
+  AUDIENCE_LABEL,
+  CATEGORIES,
+  GENDERS,
+  ONE_SIZE,
+  findCategory,
+  genderLabel,
+  type Audience,
+  type Gender,
+} from "@/domain/catalog";
 import { centsToInput } from "@/domain/money";
-import { SIZE_PRESETS, normalizeSize, sortSizes } from "@/domain/sizes";
+import { ALL_SIZES, MAIN_SIZES, normalizeSize, sortSizes } from "@/domain/sizes";
 import { compressImage } from "@/lib/compress-image";
 
 const MAX_PHOTOS = 5;
-const MAIN_SIZES = ["RN", "3M", "6M", "9M", "12M", "18M", "24M", "2T", "3T", "4T", "5T"];
 
 type Photo =
   | { kind: "existing"; id: string; url: string }
@@ -36,6 +46,9 @@ export type ProductFormValues = {
   store: string;
   priceCents: number;
   sizes: string[];
+  audience: Audience;
+  category: string;
+  gender: Gender;
   isVisible: boolean;
   photos: { id: string; url: string }[];
 };
@@ -60,13 +73,17 @@ export function ProductForm({ product, suggestions, baseUrl }: Props) {
   );
   const [name, setName] = useState(product?.name ?? "");
   const [price, setPrice] = useState(product ? centsToInput(product.priceCents) : "");
+  const [audience, setAudience] = useState<Audience>(product?.audience ?? "bebes");
+  const [category, setCategory] = useState(product?.category ?? "roupas");
+  const [gender, setGender] = useState<Gender>(product?.gender ?? "unissex");
   const [sizes, setSizes] = useState<string[]>(product?.sizes ?? []);
   const [brand, setBrand] = useState(product?.brand ?? "");
   const [store, setStore] = useState(product?.store ?? suggestions.lastStore);
   const [description, setDescription] = useState(product?.description ?? "");
   const [isVisible, setIsVisible] = useState(product?.isVisible ?? true);
   const [showMoreSizes, setShowMoreSizes] = useState(
-    product?.sizes.some((s) => !MAIN_SIZES.includes(s)) ?? false,
+    product?.sizes.some((s) => s !== ONE_SIZE && !MAIN_SIZES[product.audience].includes(s)) ??
+      false,
   );
   const [customSize, setCustomSize] = useState("");
   const [showDetails, setShowDetails] = useState(Boolean(product?.description));
@@ -114,14 +131,35 @@ export function ProductForm({ product, suggestions, baseUrl }: Props) {
   const makeCover = (index: number) =>
     setPhotos((current) => [current[index]!, ...current.filter((_, i) => i !== index)]);
 
+  /** Ao escolher o tipo: garrafinha/perfume já vêm como "tamanho único"; roupa pede tamanhos. */
+  const chooseCategory = (nextAudience: Audience, slug: string) => {
+    setCategory(slug);
+    const hasSizes = findCategory(nextAudience, slug)?.hasSizes ?? true;
+    setSizes((current) => {
+      if (!hasSizes) return [ONE_SIZE];
+      return current.length === 1 && current[0] === ONE_SIZE ? [] : current;
+    });
+  };
+
+  const chooseAudience = (next: Audience) => {
+    if (next === audience) return;
+    setAudience(next);
+    setShowMoreSizes(false);
+    setSizes([]); // tamanhos de bebê não servem para adulto (e vice-versa)
+    chooseCategory(next, CATEGORIES[next][0]!.slug);
+  };
+
+  /** "Único" é exclusivo: escolher um tamanho tira o "Único", e vice-versa. */
   const toggleSize = (size: string) =>
-    setSizes((current) =>
-      current.includes(size) ? current.filter((s) => s !== size) : sortSizes([...current, size]),
-    );
+    setSizes((current) => {
+      if (current.includes(size)) return current.filter((s) => s !== size);
+      if (size === ONE_SIZE) return [ONE_SIZE];
+      return sortSizes([...current.filter((s) => s !== ONE_SIZE), size]);
+    });
 
   const addCustomSize = () => {
     const size = normalizeSize(customSize);
-    if (size) setSizes((current) => sortSizes([...current, size]));
+    if (size) setSizes((current) => sortSizes([...current.filter((s) => s !== ONE_SIZE), size]));
     setCustomSize("");
   };
 
@@ -130,11 +168,11 @@ export function ProductForm({ product, suggestions, baseUrl }: Props) {
     setPhotos([]);
     setName("");
     setPrice("");
-    setSizes([]);
+    setSizes(findCategory(audience, category)?.hasSizes === false ? [ONE_SIZE] : []);
     setDescription("");
     setCreated(null);
     setError(undefined);
-    // loja e marca ficam: normalmente a V cadastra várias peças da mesma loja seguidas
+    // loja, marca, público, tipo e gênero ficam: a V costuma cadastrar várias peças parecidas seguidas
     window.scrollTo({ top: 0 });
   };
 
@@ -152,6 +190,9 @@ export function ProductForm({ product, suggestions, baseUrl }: Props) {
     formData.set("description", description);
     formData.set("isVisible", String(isVisible));
     sizes.forEach((s) => formData.append("sizes", s));
+    formData.set("audience", audience);
+    formData.set("category", category);
+    formData.set("gender", gender);
 
     let newIndex = 0;
     const slots = photos.map((p) => {
@@ -276,11 +317,67 @@ export function ProductForm({ product, suggestions, baseUrl }: Props) {
         )}
       </section>
 
+      <fieldset>
+        <legend className="text-oliva mb-2 text-sm font-semibold">Para quem?</legend>
+        <div className="bg-linho grid grid-cols-2 gap-1 rounded-full p-1">
+          {AUDIENCES.map((a) => (
+            <button
+              key={a}
+              type="button"
+              onClick={() => chooseAudience(a)}
+              aria-pressed={audience === a}
+              className={cx(
+                "h-10 rounded-full text-sm font-semibold transition-colors",
+                audience === a ? "bg-oliva text-creme shadow-macia" : "text-musgo",
+              )}
+            >
+              {AUDIENCE_LABEL[a]}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend className="text-oliva mb-2 text-sm font-semibold">Tipo</legend>
+        <div className="flex flex-wrap gap-2">
+          {CATEGORIES[audience].map((c) => (
+            <button
+              key={c.slug}
+              type="button"
+              onClick={() => chooseCategory(audience, c.slug)}
+              aria-pressed={category === c.slug}
+              className={chipClasses(category === c.slug)}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend className="text-oliva mb-2 text-sm font-semibold">Gênero</legend>
+        <div className="flex flex-wrap gap-2">
+          {GENDERS.map((g) => (
+            <button
+              key={g}
+              type="button"
+              onClick={() => setGender(g)}
+              aria-pressed={gender === g}
+              className={chipClasses(gender === g)}
+            >
+              {genderLabel(audience, g)}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
       <Field label="Nome da peça">
         <Input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Ex.: Conjunto moletom urso"
+          placeholder={
+            audience === "bebes" ? "Ex.: Conjunto moletom urso" : "Ex.: Relógio Tommy dourado"
+          }
           required
           minLength={2}
           maxLength={80}
@@ -307,10 +404,13 @@ export function ProductForm({ product, suggestions, baseUrl }: Props) {
       <fieldset>
         <legend className="text-oliva mb-2 text-sm font-semibold">Tamanhos disponíveis</legend>
         <div className="flex flex-wrap gap-2">
-          {(showMoreSizes
-            ? [...new Set([...SIZE_PRESETS, ...sizes])]
-            : [...new Set([...MAIN_SIZES, ...sizes])]
-          ).map((s) => (
+          {[
+            ...new Set([
+              ONE_SIZE,
+              ...(showMoreSizes ? ALL_SIZES[audience] : MAIN_SIZES[audience]),
+              ...sizes,
+            ]),
+          ].map((s) => (
             <button
               key={s}
               type="button"
@@ -383,7 +483,15 @@ export function ProductForm({ product, suggestions, baseUrl }: Props) {
         />
         <datalist id={`${formId}-brands`}>
           {[
-            ...new Set([...suggestions.brands, "Carter's", "GAP", "Tommy Hilfiger", "OshKosh"]),
+            ...new Set([
+              ...suggestions.brands,
+              "Carter's",
+              "GAP",
+              "Tommy Hilfiger",
+              "OshKosh",
+              "Victoria's Secret",
+              "Ray-Ban",
+            ]),
           ].map((b) => (
             <option key={b} value={b} />
           ))}

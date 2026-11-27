@@ -1,9 +1,18 @@
 import Image from "next/image";
 import Link from "next/link";
+import { FilterSheet, type FilterGroup } from "@/components/store/filter-sheet";
 import { ProductCard } from "@/components/store/product-card";
-import { Badge, chipClasses } from "@/components/ui";
+import { Badge, chipClasses, cx } from "@/components/ui";
+import {
+  AUDIENCES,
+  AUDIENCE_LABEL,
+  findCategory,
+  genderLabel,
+  type Audience,
+  type CatalogFilter,
+} from "@/domain/catalog";
 import { normalizeSize } from "@/domain/sizes";
-import { listVisibleProducts, listVisibleSizes } from "@/server/services/products.service";
+import { getCatalog } from "@/server/services/products.service";
 import { getStoreSettings } from "@/server/services/settings.service";
 import panda from "../../../public/brand/panda.png";
 
@@ -13,22 +22,81 @@ const STEPS = [
   { n: "3", title: "Retire", text: "pertinho de você" },
 ];
 
-export default async function StorefrontPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ tamanho?: string }>;
-}) {
-  const { tamanho } = await searchParams;
-  const size = tamanho ? normalizeSize(tamanho) : undefined;
-  const [settings, sizes, products] = await Promise.all([
-    getStoreSettings(),
-    listVisibleSizes(),
-    listVisibleProducts({ size }),
-  ]);
+/** Parâmetros da URL: ?para=adultos&tipo=perfumes&genero=feminino&tamanho=6M */
+type Query = { para?: string; tipo?: string; genero?: string; tamanho?: string };
+
+function parseFilter(q: Query): CatalogFilter {
+  const audience: Audience = AUDIENCES.includes(q.para as Audience)
+    ? (q.para as Audience)
+    : "bebes";
+  return {
+    audience,
+    category: q.tipo && findCategory(audience, q.tipo) ? q.tipo : undefined,
+    gender: q.genero === "feminino" || q.genero === "masculino" ? q.genero : undefined,
+    size: q.tamanho ? normalizeSize(q.tamanho) : undefined,
+  };
+}
+
+function hrefFor(filter: Partial<CatalogFilter>): string {
+  const params = new URLSearchParams();
+  if (filter.audience && filter.audience !== "bebes") params.set("para", filter.audience);
+  if (filter.category) params.set("tipo", filter.category);
+  if (filter.gender) params.set("genero", filter.gender);
+  if (filter.size) params.set("tamanho", filter.size);
+  const qs = params.toString();
+  return qs ? `/?${qs}` : "/";
+}
+
+export default async function StorefrontPage({ searchParams }: { searchParams: Promise<Query> }) {
+  const query = await searchParams;
+  let filter = parseFilter(query);
+  const settings = await getStoreSettings();
+  let { products, facets } = await getCatalog(filter);
+
+  // Sem "?para=" e sem nada para bebês: abre direto em mamães & papais.
+  if (!query.para && facets.audiences.length === 1 && facets.audiences[0] !== filter.audience) {
+    filter = { ...filter, audience: facets.audiences[0]! };
+    ({ products, facets } = await getCatalog(filter));
+  }
+
+  const filterGroups: FilterGroup[] = [];
+  if (facets.genders.length > 0) {
+    filterGroups.push({
+      title: "Gênero",
+      options: [
+        {
+          label: "Todos",
+          href: hrefFor({ ...filter, gender: undefined }),
+          selected: !filter.gender,
+        },
+        ...facets.genders.map((g) => ({
+          label: genderLabel(filter.audience, g),
+          href: hrefFor({ ...filter, gender: g }),
+          selected: filter.gender === g,
+        })),
+      ],
+    });
+  }
+  if (facets.sizes.length > 0) {
+    filterGroups.push({
+      title: "Tamanho",
+      options: [
+        { label: "Todos", href: hrefFor({ ...filter, size: undefined }), selected: !filter.size },
+        ...facets.sizes.map((s) => ({
+          label: s,
+          href: hrefFor({ ...filter, size: s }),
+          selected: filter.size === s,
+        })),
+      ],
+    });
+  }
+  const activeCount = Number(Boolean(filter.gender)) + Number(Boolean(filter.size));
+  const anyFilter = Boolean(filter.category || activeCount);
+  const showCategoryRow = facets.categories.length > 1 || filter.category;
 
   return (
     <div className="px-5">
-      <section className="pt-4 pb-7 text-center">
+      <section className="pt-4 pb-6 text-center">
         <div className="flex justify-center">
           {settings.ordersOpen ? (
             <Badge tone="salvia">
@@ -61,24 +129,67 @@ export default async function StorefrontPage({
         </ol>
       </section>
 
-      {sizes.length > 1 && (
+      {/* Filtro principal: para quem é */}
+      {facets.audiences.length > 1 && (
         <nav
-          aria-label="Filtrar por tamanho"
-          className="bg-creme/85 sticky top-16 z-20 -mx-5 mb-5 flex scrollbar-none gap-2 overflow-x-auto px-5 py-2 backdrop-blur-md"
+          aria-label="Para quem"
+          className="bg-linho mx-auto mb-3 grid max-w-sm grid-cols-2 gap-1 rounded-full p-1"
         >
-          <Link href="/" scroll={false} className={chipClasses(!size)}>
-            Todos
-          </Link>
-          {sizes.map((s) => (
+          {facets.audiences.map((a) => (
             <Link
-              key={s}
-              href={`/?tamanho=${encodeURIComponent(s)}`}
+              key={a}
+              href={hrefFor({ audience: a })}
               scroll={false}
-              className={chipClasses(size === s)}
+              aria-current={filter.audience === a ? "page" : undefined}
+              className={cx(
+                "grid h-11 place-items-center rounded-full text-sm font-semibold transition-colors",
+                filter.audience === a ? "bg-oliva text-creme shadow-macia" : "text-musgo",
+              )}
             >
-              {s}
+              {AUDIENCE_LABEL[a]}
             </Link>
           ))}
+        </nav>
+      )}
+
+      {/* Tipo de produto (sempre à vista) + gênero e tamanho (na gaveta "Filtros") */}
+      {(showCategoryRow || filterGroups.length > 0) && (
+        <nav
+          aria-label="Filtrar peças"
+          className="bg-creme/85 sticky top-16 z-20 -mx-5 mb-5 flex scrollbar-none gap-2 overflow-x-auto px-5 py-2 backdrop-blur-md"
+        >
+          {filterGroups.length > 0 && (
+            <>
+              <FilterSheet
+                groups={filterGroups}
+                activeCount={activeCount}
+                resultCount={products.length}
+                clearHref={hrefFor({ audience: filter.audience, category: filter.category })}
+              />
+              {showCategoryRow && <span className="bg-areia my-2 w-px shrink-0" aria-hidden />}
+            </>
+          )}
+          {showCategoryRow && (
+            <>
+              <Link
+                href={hrefFor({ ...filter, category: undefined })}
+                scroll={false}
+                className={chipClasses(!filter.category)}
+              >
+                Tudo
+              </Link>
+              {facets.categories.map((c) => (
+                <Link
+                  key={c.slug}
+                  href={hrefFor({ ...filter, category: c.slug })}
+                  scroll={false}
+                  className={chipClasses(filter.category === c.slug)}
+                >
+                  {c.label}
+                </Link>
+              ))}
+            </>
+          )}
         </nav>
       )}
 
@@ -92,12 +203,15 @@ export default async function StorefrontPage({
         <div className="flex flex-col items-center py-16 text-center">
           <Image src={panda} alt="" className="w-28 opacity-80" />
           <p className="font-display text-oliva mt-5 text-xl">
-            {size ? `Nada no tamanho ${size} ainda` : "Novidades chegando"}
+            {anyFilter ? "Nada por aqui com esses filtros" : "Novidades chegando"}
           </p>
           <p className="text-musgo mt-2 text-sm">
-            {size ? (
-              <Link href="/" className="underline underline-offset-4">
-                Ver todos os tamanhos
+            {anyFilter ? (
+              <Link
+                href={hrefFor({ audience: filter.audience })}
+                className="underline underline-offset-4"
+              >
+                Ver todas as peças
               </Link>
             ) : (
               "Estamos garimpando peças lindas. Volte em breve!"

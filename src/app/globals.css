@@ -29,6 +29,27 @@
   --shadow-macia: 0 1px 2px rgb(62 74 33 / 0.04), 0 8px 24px -12px rgb(62 74 33 / 0.18);
   --shadow-flutua: 0 -8px 32px -16px rgb(62 74 33 / 0.25);
 
+  /* "chamar": balancinho suave para chamar atenção (ex.: escolha o tamanho) */
+  --animate-chamar: chamar 520ms ease-in-out 280ms both;
+  @keyframes chamar {
+    0%,
+    100% {
+      transform: none;
+    }
+    20% {
+      transform: translateX(-5px);
+    }
+    40% {
+      transform: translateX(5px);
+    }
+    60% {
+      transform: translateX(-3px);
+    }
+    80% {
+      transform: translateX(2px);
+    }
+  }
+
   --animate-surge: surge 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   @keyframes surge {
     from {

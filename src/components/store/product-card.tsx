@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { isOneSize } from "@/domain/catalog";
 import { formatBRL } from "@/domain/money";
 import type { Product } from "@/server/services/products.service";
 import { photoUrl } from "@/server/storage/images";
@@ -30,7 +31,9 @@ export function ProductCard({ product, priority }: { product: Product; priority?
         </h3>
         <p className="mt-1 flex items-baseline justify-between gap-2">
           <span className="text-oliva font-semibold">{formatBRL(product.priceCents)}</span>
-          <span className="text-musgo truncate text-xs">{product.sizes.join(" · ")}</span>
+          {!isOneSize(product.sizes) && (
+            <span className="text-musgo truncate text-xs">{product.sizes.join(" · ")}</span>
+          )}
         </p>
       </div>
     </Link>
