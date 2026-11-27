@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "bambuzim",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "PIX_KEY=${PIX_KEY:-pix-teste@bambuzim.test} npm run dev"],
+      "port": 3000
+    }
+  ]
+}

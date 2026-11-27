@@ -1,0 +1,21 @@
+# dependências
+node_modules/
+
+# build
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# ambiente (segredos!)
+.env
+.env.*
+!.env.example
+
+# fotos enviadas pela V (ficam só na máquina local)
+storage/
+storage-test/
+
+# sistema
+.DS_Store
+*.log

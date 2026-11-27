@@ -1,0 +1,22 @@
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: bambuzim-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: bambuzim
+      POSTGRES_PASSWORD: bambuzim
+      POSTGRES_DB: bambuzim
+    ports:
+      # 5434 no host para não colidir com outros Postgres locais (5432/5433).
+      - "5434:5432"
+    volumes:
+      - bambuzim-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bambuzim -d bambuzim"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  bambuzim-pgdata:

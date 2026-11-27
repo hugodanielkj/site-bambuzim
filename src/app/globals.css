@@ -1,0 +1,97 @@
+@import "tailwindcss";
+
+/*
+ * Bambuzim Baby — design tokens
+ * Paleta tirada da arte da marca: creme de fundo, sálvia dos balões,
+ * oliva profundo dos títulos e o pêssego/terracota do logo.
+ * Detalhes em docs/design.md.
+ */
+@theme {
+  --color-creme: #fbf8f2;
+  --color-linho: #f4efe4;
+  --color-areia: #e8e0cf;
+  --color-salvia-50: #f2f5e8;
+  --color-salvia-100: #e5ecd1;
+  --color-salvia-200: #d4e0b5;
+  --color-salvia-400: #a6b878;
+  --color-oliva: #3e4a21;
+  --color-oliva-700: #2f3818;
+  --color-musgo: #6f7559;
+  --color-tinta: #2c2f24;
+  --color-pessego: #e3884f;
+  --color-pessego-50: #fcefe4;
+  --color-pessego-700: #b8622e;
+
+  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
+  --font-sans: var(--font-quicksand), ui-rounded, system-ui, sans-serif;
+
+  --radius-nuvem: 1.75rem;
+  --shadow-macia: 0 1px 2px rgb(62 74 33 / 0.04), 0 8px 24px -12px rgb(62 74 33 / 0.18);
+  --shadow-flutua: 0 -8px 32px -16px rgb(62 74 33 / 0.25);
+
+  --animate-surge: surge 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  @keyframes surge {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-creme text-tinta font-sans antialiased;
+    font-weight: 500;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-display text-oliva;
+    font-variation-settings:
+      "SOFT" 100,
+      "opsz" 48;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+  }
+
+  ::selection {
+    @apply bg-pessego-50 text-oliva;
+  }
+
+  :focus-visible {
+    @apply outline-pessego outline-2 outline-offset-2;
+  }
+
+  input,
+  textarea,
+  select {
+    /* 16px evita o zoom automático do iOS ao focar no campo */
+    font-size: 16px;
+  }
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility pb-safe {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+@utility rotulo {
+  /* rótulo pequeno em caixa alta, o "sussurro" do quiet luxury */
+  @apply text-musgo text-[0.68rem] font-semibold tracking-[0.18em] uppercase;
+}
