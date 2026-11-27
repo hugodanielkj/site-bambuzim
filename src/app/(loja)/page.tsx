@@ -96,7 +96,30 @@ export default async function StorefrontPage({ searchParams }: { searchParams: P
 
   return (
     <div className="px-5">
-      <section className="pt-4 pb-6 text-center">
+      {/* Filtro principal: para quem é. Fica no topo, separado do tutorial dos 3 passos. */}
+      {facets.audiences.length > 1 && (
+        <nav
+          aria-label="Para quem"
+          className="bg-linho mx-auto mt-3 grid max-w-sm grid-cols-2 gap-1 rounded-full p-1"
+        >
+          {facets.audiences.map((a) => (
+            <Link
+              key={a}
+              href={hrefFor({ audience: a })}
+              scroll={false}
+              aria-current={filter.audience === a ? "page" : undefined}
+              className={cx(
+                "grid h-11 place-items-center rounded-full text-sm font-semibold transition-colors",
+                filter.audience === a ? "bg-oliva text-creme shadow-macia" : "text-musgo",
+              )}
+            >
+              {AUDIENCE_LABEL[a]}
+            </Link>
+          ))}
+        </nav>
+      )}
+
+      <section className="pt-5 pb-7 text-center">
         <div className="flex justify-center">
           {settings.ordersOpen ? (
             <Badge tone="salvia">
@@ -128,29 +151,6 @@ export default async function StorefrontPage({ searchParams }: { searchParams: P
           ))}
         </ol>
       </section>
-
-      {/* Filtro principal: para quem é */}
-      {facets.audiences.length > 1 && (
-        <nav
-          aria-label="Para quem"
-          className="bg-linho mx-auto mb-3 grid max-w-sm grid-cols-2 gap-1 rounded-full p-1"
-        >
-          {facets.audiences.map((a) => (
-            <Link
-              key={a}
-              href={hrefFor({ audience: a })}
-              scroll={false}
-              aria-current={filter.audience === a ? "page" : undefined}
-              className={cx(
-                "grid h-11 place-items-center rounded-full text-sm font-semibold transition-colors",
-                filter.audience === a ? "bg-oliva text-creme shadow-macia" : "text-musgo",
-              )}
-            >
-              {AUDIENCE_LABEL[a]}
-            </Link>
-          ))}
-        </nav>
-      )}
 
       {/* Tipo de produto (sempre à vista) + gênero e tamanho (na gaveta "Filtros") */}
       {(showCategoryRow || filterGroups.length > 0) && (
