@@ -12,19 +12,30 @@ import {
   type CatalogFilter,
 } from "@/domain/catalog";
 import { MAX_SIZE_LABEL_LENGTH, sortSizes } from "@/domain/sizes";
+import { availableSizes, cleanStock, type Availability } from "@/domain/stock";
 import { db } from "../db/client";
 import { orderItems, productPhotos, products } from "../db/schema";
 import { UserFacingError } from "../errors";
 import { storeProductPhoto } from "../storage/images";
 import { storage } from "../storage/storage";
+import { availabilityFor, expireOverdueOrders } from "./reservations";
 
 export const MAX_PHOTOS = 5;
 
 export type ProductPhoto = { id: string; storageKey: string; width: number; height: number };
-export type Product = typeof products.$inferSelect & { photos: ProductPhoto[] };
+/**
+ * `available`: unidades disponíveis por tamanho (estoque − reservas; null = sob demanda).
+ * `orderableSizes`: tamanhos que ainda podem ser pedidos (com unidade sobrando).
+ */
+export type Product = typeof products.$inferSelect & {
+  photos: ProductPhoto[];
+  available: Availability;
+  orderableSizes: string[];
+};
 
 async function attachPhotos(rows: (typeof products.$inferSelect)[]): Promise<Product[]> {
   if (rows.length === 0) return [];
+  const avail = await availabilityFor(db(), rows);
   const photos = await db()
     .select()
     .from(productPhotos)
@@ -42,17 +53,26 @@ async function attachPhotos(rows: (typeof products.$inferSelect)[]): Promise<Pro
     list.push({ id: p.id, storageKey: p.storageKey, width: p.width, height: p.height });
     byProduct.set(p.productId, list);
   }
-  return rows.map((r) => ({ ...r, photos: byProduct.get(r.id) ?? [] }));
+  return rows.map((r) => {
+    const available = avail.get(r.id) ?? {};
+    return {
+      ...r,
+      photos: byProduct.get(r.id) ?? [],
+      available,
+      orderableSizes: availableSizes(r.sizes, available),
+    };
+  });
 }
 
-/** Vitrine: só peças visíveis, mais novas primeiro. */
+/** Vitrine: só peças visíveis e com algum tamanho disponível, mais novas primeiro. */
 export async function listVisibleProducts(): Promise<Product[]> {
+  await expireOverdueOrders(); // libera reservas vencidas antes de calcular o disponível
   const rows = await db()
     .select()
     .from(products)
     .where(eq(products.isVisible, true))
     .orderBy(desc(products.createdAt));
-  return attachPhotos(rows);
+  return (await attachPhotos(rows)).filter((p) => p.orderableSizes.length > 0);
 }
 
 /**
@@ -63,7 +83,8 @@ export async function listVisibleProducts(): Promise<Product[]> {
 export async function getCatalog(
   filter: CatalogFilter,
 ): Promise<{ products: Product[]; facets: CatalogFacets }> {
-  const all = await listVisibleProducts();
+  // Na vitrine, "tamanhos" são só os que ainda dá para pedir (esgotados somem do filtro).
+  const all = (await listVisibleProducts()).map((p) => ({ ...p, sizes: p.orderableSizes }));
   return {
     products: filterCatalog(all, filter),
     facets: catalogFacets(all, filter, sortSizes),
@@ -77,6 +98,7 @@ export async function getProduct(
   if (!z.uuid().safeParse(id).success) return null;
   const conditions = [eq(products.id, id)];
   if (!options.includeHidden) conditions.push(eq(products.isVisible, true));
+  await expireOverdueOrders();
   const rows = await db()
     .select()
     .from(products)
@@ -133,8 +155,11 @@ export const productInputSchema = z
     audience: z.enum(AUDIENCES, { message: "Escolha para quem é" }),
     category: z.string().trim().min(1, "Escolha o tipo de produto"),
     gender: z.enum(GENDERS, { message: "Escolha o gênero" }),
+    /** Quantidade por tamanho; tamanho sem número = sob demanda. */
+    stock: z.record(z.string(), z.unknown()).default({}),
     isVisible: z.boolean(),
   })
+  .transform((p) => ({ ...p, stock: cleanStock(p.sizes, p.stock) }))
   .refine((p) => findCategory(p.audience, p.category), {
     message: "Esse tipo de produto não existe para esse público",
     path: ["category"],

@@ -9,13 +9,18 @@ import {
   type ItemStatus,
   type OrderStatus,
 } from "@/domain/order-status";
+import { computeDueAt, isPastDue } from "@/domain/payment-deadline";
 import { normalizeBrPhone } from "@/domain/phone";
 import { buildShoppingList, type ShoppingStore } from "@/domain/shopping-list";
 import { normalizeSize } from "@/domain/sizes";
 import { db, type Transaction } from "../db/client";
 import { orderItems, orders, products, productPhotos } from "../db/schema";
 import { UserFacingError } from "../errors";
+import { assertAvailable, expireOverdueOrders, moveStock } from "./reservations";
 import { getStoreSettings } from "./settings.service";
+
+// A expiração mora em reservations.ts (compartilhada com a vitrine); reexportada aqui.
+export { expireOverdueOrders };
 
 export type Order = typeof orders.$inferSelect;
 export type OrderItem = typeof orderItems.$inferSelect;
@@ -133,6 +138,10 @@ export async function createOrder(
     const publicToken = generatePublicToken(randomBytes);
     try {
       await db().transaction(async (tx) => {
+        // Libera reservas vencidas e confere o estoque com as peças travadas (FOR UPDATE):
+        // duas clientes não conseguem reservar a mesma última unidade.
+        await expireOverdueOrders(new Date(), tx);
+        await assertAvailable(tx, itemsToInsert);
         const [order] = await tx
           .insert(orders)
           .values({
@@ -141,6 +150,7 @@ export async function createOrder(
             customerName: input.customerName,
             customerPhone: input.customerPhone,
             totalCents,
+            paymentDueAt: computeDueAt(new Date(), settings.paymentWindowMinutes),
           })
           .returning({ id: orders.id });
         await tx
@@ -161,8 +171,38 @@ function isUniqueViolation(error: unknown): boolean {
   return e?.code === "23505" || e?.cause?.code === "23505";
 }
 
+// ---------------------------------------------------------------------------
+// Expiração de pedidos não pagos
+// ---------------------------------------------------------------------------
+
+/**
+ * Reabre um pedido que expirou (ex.: a cliente pagou depois do prazo e a V viu o Pix).
+ * Volta para "aguardando pagamento" com um prazo novo.
+ */
+export async function reopenExpiredOrder(orderId: string): Promise<void> {
+  const settings = await getStoreSettings();
+  await db().transaction(async (tx) => {
+    const order = await lockOrder(tx, { id: orderId });
+    if (order.status !== "cancelado" || order.cancelReason !== "expirado") {
+      throw new UserFacingError("Só dá para reabrir pedidos que expiraram sem pagamento.");
+    }
+    // As peças podem ter sido reservadas por outra cliente enquanto o pedido estava expirado.
+    await assertAvailable(tx, await itemsOf(tx, order.id));
+    await tx
+      .update(orders)
+      .set({
+        status: "aguardando_pagamento",
+        cancelReason: null,
+        cancelledAt: null,
+        paymentDueAt: computeDueAt(new Date(), settings.paymentWindowMinutes),
+      })
+      .where(eq(orders.id, order.id));
+  });
+}
+
 export async function getOrderByToken(token: string): Promise<OrderWithItems | null> {
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) return null;
+  await expireOverdueOrders();
   const order = await db().query.orders.findFirst({ where: eq(orders.publicToken, token) });
   return order ? withItems(order) : null;
 }
@@ -172,6 +212,14 @@ export async function reportPayment(token: string): Promise<void> {
   await db().transaction(async (tx) => {
     const order = await lockOrder(tx, { publicToken: token });
     if (order.status === "pagamento_informado" || isPaid(order.status)) return; // idempotente
+    if (
+      (order.status === "aguardando_pagamento" && isPastDue(order.paymentDueAt)) ||
+      order.cancelReason === "expirado"
+    ) {
+      throw new UserFacingError(
+        "O prazo para pagar este pedido acabou. Se você já fez o Pix, fale com a gente no WhatsApp.",
+      );
+    }
     await transition(tx, order, "pagamento_informado");
   });
 }
@@ -191,6 +239,7 @@ const FILTER_STATUSES: Record<OrderFilter, OrderStatus[] | null> = {
 };
 
 export async function listOrders(filter: OrderFilter): Promise<OrderWithItems[]> {
+  await expireOverdueOrders();
   const statuses = FILTER_STATUSES[filter];
   const rows = await db()
     .select()
@@ -218,6 +267,7 @@ export async function listOrders(filter: OrderFilter): Promise<OrderWithItems[]>
 
 export async function getOrder(id: string): Promise<OrderWithItems | null> {
   if (!z.uuid().safeParse(id).success) return null;
+  await expireOverdueOrders();
   const order = await db().query.orders.findFirst({ where: eq(orders.id, id) });
   return order ? withItems(order) : null;
 }
@@ -229,6 +279,7 @@ export async function getDashboard(): Promise<{
   readyForPickup: number;
   paidTotalCents: number;
 }> {
+  await expireOverdueOrders();
   const byStatus = await db()
     .select({ status: orders.status, n: count(), total: sum(orders.totalCents) })
     .from(orders)
@@ -298,6 +349,8 @@ export async function confirmPayment(orderId: string): Promise<void> {
   await db().transaction(async (tx) => {
     const order = await lockOrder(tx, { id: orderId });
     if (isPaid(order.status)) return;
+    // Pix confirmado = venda: o estoque baixa de vez (a reserva vira venda).
+    await moveStock(tx, await itemsOf(tx, order.id), "out");
     await transition(tx, order, "pago");
   });
 }
@@ -313,7 +366,17 @@ export async function rejectPaymentReport(orderId: string): Promise<void> {
 export async function cancelOrder(orderId: string): Promise<void> {
   await db().transaction(async (tx) => {
     const order = await lockOrder(tx, { id: orderId });
-    await transition(tx, order, "cancelado");
+    const wasPaid = isPaid(order.status);
+    await transition(tx, order, "cancelado", { cancelReason: "manual" });
+    if (wasPaid) {
+      // Venda desfeita: as unidades voltam ao estoque (menos as que a V não encontrou).
+      const items = await itemsOf(tx, order.id);
+      await moveStock(
+        tx,
+        items.filter((i) => i.status !== "indisponivel"),
+        "in",
+      );
+    }
   });
 }
 
@@ -378,6 +441,10 @@ async function withItems(order: Order): Promise<OrderWithItems> {
   return { ...order, items };
 }
 
+async function itemsOf(tx: Transaction, orderId: string): Promise<OrderItem[]> {
+  return tx.select().from(orderItems).where(eq(orderItems.orderId, orderId));
+}
+
 /** SELECT ... FOR UPDATE: evita duas mudanças simultâneas no mesmo pedido. */
 async function lockOrder(
   tx: Transaction,
@@ -398,12 +465,17 @@ const TIMESTAMP_FOR: Partial<Record<OrderStatus, keyof Order>> = {
   cancelado: "cancelledAt",
 };
 
-async function transition(tx: Transaction, order: Order, to: OrderStatus): Promise<void> {
+async function transition(
+  tx: Transaction,
+  order: Order,
+  to: OrderStatus,
+  extra: Partial<Pick<Order, "cancelReason">> = {},
+): Promise<void> {
   assertTransition(order.status, to);
   const stamp = TIMESTAMP_FOR[to];
   await tx
     .update(orders)
-    .set({ status: to, ...(stamp ? { [stamp]: new Date() } : {}) })
+    .set({ status: to, ...extra, ...(stamp ? { [stamp]: new Date() } : {}) })
     .where(eq(orders.id, order.id));
   order.status = to;
 }

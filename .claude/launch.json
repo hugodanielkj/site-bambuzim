@@ -3,8 +3,8 @@
   "configurations": [
     {
       "name": "bambuzim",
-      "runtimeExecutable": "sh",
-      "runtimeArgs": ["-c", "PIX_KEY=${PIX_KEY:-pix-teste@bambuzim.test} npm run dev"],
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
       "port": 3000
     }
   ]

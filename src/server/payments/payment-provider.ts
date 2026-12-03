@@ -1,5 +1,6 @@
 import QRCode from "qrcode";
 import { buildPixPayload } from "@/domain/pix";
+import { normalizePixKey, type PixKey } from "@/domain/pix-key";
 import { env } from "../env";
 
 export type PixCharge = {
@@ -22,20 +23,29 @@ export type ChargeRequest = { orderCode: string; amountCents: number };
 export interface PaymentProvider {
   readonly confirmsAutomatically: boolean;
   isConfigured(): boolean;
+  /** Chave reconhecida (tipo + valor normalizado), para exibir no painel. */
+  pixKey(): PixKey | null;
   createPixCharge(request: ChargeRequest): Promise<PixCharge>;
 }
 
 export class ManualPixProvider implements PaymentProvider {
   readonly confirmsAutomatically = false;
 
+  pixKey(): PixKey | null {
+    return normalizePixKey(env().PIX_KEY);
+  }
+
+  /** Só considera configurado se a chave estiver num formato que os bancos aceitam. */
   isConfigured(): boolean {
-    return env().PIX_KEY.trim().length > 0;
+    return this.pixKey() !== null;
   }
 
   async createPixCharge({ orderCode, amountCents }: ChargeRequest): Promise<PixCharge> {
-    const { PIX_KEY, PIX_MERCHANT_NAME, PIX_MERCHANT_CITY } = env();
+    const { PIX_MERCHANT_NAME, PIX_MERCHANT_CITY } = env();
+    const pixKey = this.pixKey();
+    if (!pixKey) throw new Error("Chave Pix ausente ou em formato inválido (PIX_KEY no .env)");
     const copyPaste = buildPixPayload({
-      key: PIX_KEY,
+      key: pixKey.key,
       merchantName: PIX_MERCHANT_NAME,
       merchantCity: PIX_MERCHANT_CITY,
       amountCents,

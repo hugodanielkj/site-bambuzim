@@ -24,6 +24,7 @@ const timestamps = {
 
 export const orderStatusEnum = pgEnum("order_status", ORDER_STATUSES);
 export const itemStatusEnum = pgEnum("order_item_status", ITEM_STATUSES);
+export const cancelReasonEnum = pgEnum("order_cancel_reason", ["expirado", "manual"]);
 export const audienceEnum = pgEnum("product_audience", AUDIENCES);
 export const genderEnum = pgEnum("product_gender", GENDERS);
 
@@ -44,6 +45,11 @@ export const products = pgTable(
     /** Tipo (slug da taxonomia em domain/catalog.ts). Texto para não exigir migração por tipo novo. */
     category: text("category").notNull().default("roupas"),
     gender: genderEnum("gender").notNull().default("unissex"),
+    /**
+     * Unidades ainda não vendidas, por tamanho: { "6M": 2, "9M": 3 }.
+     * Tamanho ausente = sob demanda (sem limite). Ver domain/stock.ts e ADR 0010.
+     */
+    stock: jsonb("stock").$type<Record<string, number>>().notNull().default({}),
     isVisible: boolean("is_visible").notNull().default(true),
     ...timestamps,
   },
@@ -85,9 +91,18 @@ export const orders = pgTable(
     readyAt: timestamp("ready_at", { withTimezone: true }),
     pickedUpAt: timestamp("picked_up_at", { withTimezone: true }),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    /** Até quando a cliente pode pagar o Pix. Depois disso o pedido expira (cancelado). */
+    paymentDueAt: timestamp("payment_due_at", { withTimezone: true })
+      .notNull()
+      .default(sql`now() + interval '24 hours'`),
+    /** Por que foi cancelado: "expirado" (prazo do Pix) ou "manual" (pela V). */
+    cancelReason: cancelReasonEnum("cancel_reason"),
     ...timestamps,
   },
-  (t) => [index("orders_status_created_idx").on(t.status, t.createdAt)],
+  (t) => [
+    index("orders_status_created_idx").on(t.status, t.createdAt),
+    index("orders_status_due_idx").on(t.status, t.paymentDueAt),
+  ],
 );
 
 /**

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { OrderStatusBadge } from "@/components/admin/status-badge";
 import { chipClasses } from "@/components/ui";
 import { formatBRL } from "@/domain/money";
+import { formatRemaining } from "@/domain/payment-deadline";
 import { timeAgo } from "@/lib/dates";
 import { listOrders, type OrderFilter } from "@/server/services/orders.service";
 import { photoUrl } from "@/server/storage/images";
@@ -67,9 +68,11 @@ export default async function OrdersPage({
                       <p className="truncate font-semibold">{o.customerName}</p>
                       <p className="text-musgo text-xs">
                         {o.code} · {timeAgo(o.createdAt)}
+                        {o.status === "aguardando_pagamento" &&
+                          ` · expira em ${formatRemaining(o.paymentDueAt)}`}
                       </p>
                     </div>
-                    <OrderStatusBadge status={o.status} />
+                    <OrderStatusBadge status={o.status} cancelReason={o.cancelReason} />
                   </div>
                   <div className="mt-3 flex items-end justify-between">
                     <div className="flex -space-x-2">

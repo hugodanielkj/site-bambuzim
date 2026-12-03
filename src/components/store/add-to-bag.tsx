@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { BagIcon, CheckIcon } from "@/components/icons";
 import { buttonClasses, chipClasses, cx } from "@/components/ui";
 import { isOneSize } from "@/domain/catalog";
+import { LOW_STOCK_THRESHOLD } from "@/domain/stock";
 import { formatBRL } from "@/domain/money";
 import { cart, useCartCount } from "@/lib/cart";
 
@@ -15,6 +16,8 @@ type Props = {
     priceCents: number;
     sizes: string[];
     photoUrl: string | null;
+    /** Unidades disponíveis por tamanho (null = sob demanda). */
+    available: Record<string, number | null>;
   };
   ordersOpen: boolean;
 };
@@ -27,9 +30,11 @@ type Props = {
  */
 export function AddToBag({ product, ordersOpen }: Props) {
   const oneSize = isOneSize(product.sizes);
-  const [size, setSize] = useState<string | null>(
-    product.sizes.length === 1 ? product.sizes[0]! : null,
-  );
+  const isAvailable = (s: string) => product.available[s] !== 0;
+  const orderable = product.sizes.filter(isAvailable);
+  const soldOut = orderable.length === 0;
+  const [size, setSize] = useState<string | null>(orderable.length === 1 ? orderable[0]! : null);
+  const unitsLeft = size ? product.available[size] : null;
   const [justAdded, setJustAdded] = useState(false);
   const [nudge, setNudge] = useState(0);
   const sizesRef = useRef<HTMLFieldSetElement>(null);
@@ -85,17 +90,36 @@ export function AddToBag({ product, ordersOpen }: Props) {
                   setJustAdded(false);
                 }}
                 aria-pressed={size === s}
-                className={chipClasses(size === s)}
+                disabled={!isAvailable(s)}
+                aria-label={isAvailable(s) ? s : `${s} (esgotado)`}
+                className={chipClasses(size === s, !isAvailable(s))}
               >
                 {s}
               </button>
             ))}
           </div>
+          {unitsLeft !== null && unitsLeft !== undefined && unitsLeft <= LOW_STOCK_THRESHOLD && (
+            <p className="text-pessego-700 mt-3 text-sm font-semibold">
+              {unitsLeft === 1 ? "Última unidade" : `Últimas ${unitsLeft} unidades`} no {size}
+            </p>
+          )}
         </fieldset>
       )}
 
+      {oneSize &&
+        unitsLeft !== null &&
+        unitsLeft !== undefined &&
+        unitsLeft > 0 &&
+        unitsLeft <= LOW_STOCK_THRESHOLD && (
+          <p className="text-pessego-700 mt-6 text-sm font-semibold">
+            {unitsLeft === 1 ? "Última unidade" : `Últimas ${unitsLeft} unidades`}
+          </p>
+        )}
+
       <div className="bg-creme/90 pb-safe shadow-flutua fixed inset-x-0 bottom-0 z-30 mx-auto max-w-xl px-5 pt-3 backdrop-blur-md">
-        {!ordersOpen ? (
+        {soldOut ? (
+          <p className="text-musgo py-3 text-center text-sm">Esgotado por enquanto 😔</p>
+        ) : !ordersOpen ? (
           <p className="text-musgo py-3 text-center text-sm">Pedidos encerrados por enquanto 💛</p>
         ) : justAdded ? (
           <div className="animate-surge">

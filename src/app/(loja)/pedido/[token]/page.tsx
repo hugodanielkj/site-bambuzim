@@ -6,6 +6,7 @@ import { OrderProgress } from "@/components/store/order-progress";
 import { PixPayment } from "@/components/store/pix-payment";
 import { Badge, Card, buttonClasses } from "@/components/ui";
 import { formatBRL } from "@/domain/money";
+import { RebuyButton } from "@/components/store/rebuy-button";
 import { ITEM_STATUS_LABEL, refundDueCents, type OrderStatus } from "@/domain/order-status";
 import { messages, whatsappLink } from "@/domain/whatsapp";
 import { publicUrl } from "@/server/env";
@@ -59,7 +60,13 @@ export default async function OrderPage({
         })
       : null;
 
-  const headline = HEADLINE[order.status];
+  const expired = order.status === "cancelado" && order.cancelReason === "expirado";
+  const headline = expired
+    ? {
+        title: "O prazo do Pix acabou",
+        text: "Este pedido expirou sem pagamento. As peças continuam na vitrine: é só montar a sacola de novo.",
+      }
+    : HEADLINE[order.status];
   const refund = refundDueCents(order.status, order.items);
   const url = publicUrl(`/pedido/${order.publicToken}`);
   const whatsappText =
@@ -82,7 +89,25 @@ export default async function OrderPage({
       </div>
 
       {order.status === "aguardando_pagamento" && (
-        <PixPayment token={order.publicToken} totalCents={order.totalCents} pix={pix} />
+        <PixPayment
+          token={order.publicToken}
+          totalCents={order.totalCents}
+          pix={pix}
+          dueAt={order.paymentDueAt.toISOString()}
+        />
+      )}
+
+      {expired && (
+        <RebuyButton
+          items={order.items.map((i) => ({
+            productId: i.productId,
+            size: i.size,
+            quantity: i.quantity,
+            name: i.productName,
+            priceCents: i.priceCents,
+            photoUrl: i.photoKey ? photoUrl(i.photoKey, "sm") : null,
+          }))}
+        />
       )}
 
       {order.status === "pronto_retirada" && settings.pickupInfo && (

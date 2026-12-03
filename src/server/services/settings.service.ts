@@ -1,5 +1,9 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
+import {
+  DEFAULT_PAYMENT_WINDOW_MINUTES,
+  MAX_PAYMENT_WINDOW_MINUTES,
+} from "@/domain/payment-deadline";
 import { normalizeBrPhone } from "@/domain/phone";
 import { db } from "../db/client";
 import { settings } from "../db/schema";
@@ -15,6 +19,8 @@ export const storeSettingsSchema = z.object({
   whatsapp: z.string().trim().max(20),
   /** Recado curto no topo da vitrine. */
   announcement: z.string().trim().max(160),
+  /** Minutos que a cliente tem para pagar o Pix antes de o pedido expirar (e liberar a reserva). */
+  paymentWindowMinutes: z.number().int().min(1).max(MAX_PAYMENT_WINDOW_MINUTES),
 });
 
 export type StoreSettings = z.infer<typeof storeSettingsSchema>;
@@ -25,6 +31,7 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   pickupInfo: "",
   whatsapp: "",
   announcement: "Peças escolhidas a dedo nos outlets, compradas sob encomenda para você.",
+  paymentWindowMinutes: DEFAULT_PAYMENT_WINDOW_MINUTES,
 };
 
 const KEY = "store";

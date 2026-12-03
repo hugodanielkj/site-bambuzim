@@ -75,6 +75,7 @@ export default async function ProductPage({ params }: Props) {
           name: product.name,
           priceCents: product.priceCents,
           sizes: product.sizes,
+          available: product.available,
           photoUrl: cover ? photoUrl(cover.storageKey, "sm") : null,
         }}
       />

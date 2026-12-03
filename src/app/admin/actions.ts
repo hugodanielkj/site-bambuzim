@@ -20,6 +20,7 @@ import {
   markItemRefunded,
   markPickedUp,
   rejectPaymentReport,
+  reopenExpiredOrder,
   setItemsStatus,
 } from "@/server/services/orders.service";
 import {
@@ -73,6 +74,10 @@ export async function rejectPaymentAction(orderId: string) {
   return adminAction(() => rejectPaymentReport(orderId));
 }
 
+export async function reopenExpiredOrderAction(orderId: string) {
+  return adminAction(() => reopenExpiredOrder(orderId));
+}
+
 export async function cancelOrderAction(orderId: string) {
   return adminAction(() => cancelOrder(orderId));
 }
@@ -97,6 +102,15 @@ const photoSlotsSchema = z.array(
     z.object({ newIndex: z.number().int().min(0).max(10) }),
   ]),
 );
+
+function parseStock(value: FormDataEntryValue | null): Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(String(value ?? "{}"));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
 
 export async function saveProductAction(
   productId: string | null,
@@ -129,6 +143,7 @@ export async function saveProductAction(
           audience: String(formData.get("audience") ?? "") as ProductInput["audience"],
           category: String(formData.get("category") ?? ""),
           gender: String(formData.get("gender") ?? "") as ProductInput["gender"],
+          stock: parseStock(formData.get("stock")),
           isVisible: formData.get("isVisible") !== "false",
         },
       });
@@ -161,6 +176,7 @@ export async function saveSettingsAction(_prev: ActionResult | null, formData: F
       pickupInfo: String(formData.get("pickupInfo") ?? ""),
       whatsapp: String(formData.get("whatsapp") ?? ""),
       announcement: String(formData.get("announcement") ?? ""),
+      paymentWindowMinutes: Number(formData.get("paymentWindowMinutes") ?? 5),
     });
   });
 }

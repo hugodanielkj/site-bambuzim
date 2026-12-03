@@ -40,6 +40,14 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
           audience: product.audience,
           category: product.category,
           gender: product.gender,
+          stock: product.stock,
+          // Reservado = estoque − disponível (só para tamanhos com quantidade).
+          reserved: Object.fromEntries(
+            Object.entries(product.stock).map(([size, units]) => [
+              size,
+              Math.max(0, units - (product.available[size] ?? units)),
+            ]),
+          ),
           isVisible: product.isVisible,
           photos: product.photos.map((p) => ({ id: p.id, url: photoUrl(p.storageKey) })),
         }}

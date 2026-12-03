@@ -7,11 +7,13 @@ import {
   cancelOrder,
   confirmPayment,
   createOrder,
+  expireOverdueOrders,
   getDashboard,
   getOrder,
   getOrderByToken,
   getShoppingList,
   markPickedUp,
+  reopenExpiredOrder,
   reportPayment,
   setItemsStatus,
 } from "@/server/services/orders.service";
@@ -167,5 +169,76 @@ describe("ciclo completo do pedido", () => {
     const id = await orderIdFromToken(publicToken);
     await cancelOrder(id);
     await expect(confirmPayment(id)).rejects.toThrow(/Não é possível/);
+  });
+});
+
+describe("expiração de pedidos não pagos", () => {
+  async function newOrder() {
+    const p = await seedProduct();
+    const { publicToken } = await createOrder({
+      ...customer,
+      items: [{ productId: p.id, size: "6M", quantity: 1 }],
+    });
+    return { publicToken, id: await orderIdFromToken(publicToken) };
+  }
+
+  async function makeOverdue(id: string) {
+    await db().execute(
+      sql`UPDATE orders SET payment_due_at = now() - interval '1 minute' WHERE id = ${id}`,
+    );
+  }
+
+  it("usa o prazo configurado em Ajustes", async () => {
+    await updateStoreSettings({ ...DEFAULT_SETTINGS, paymentWindowMinutes: 120 });
+    const { id } = await newOrder();
+    const order = (await getOrder(id))!;
+    const hours = (order.paymentDueAt.getTime() - order.createdAt.getTime()) / 3_600_000;
+    expect(hours).toBeCloseTo(2, 1); // 120 minutos
+  });
+
+  it("expira quem passou do prazo sem pagar, e só esses", async () => {
+    const vencido = await newOrder();
+    const emDia = await newOrder();
+    const informado = await newOrder();
+    await reportPayment(informado.publicToken);
+    await makeOverdue(vencido.id);
+    await makeOverdue(informado.id);
+
+    expect(await expireOverdueOrders()).toBe(1);
+    expect(await getOrder(vencido.id)).toMatchObject({
+      status: "cancelado",
+      cancelReason: "expirado",
+    });
+    expect((await getOrder(emDia.id))!.status).toBe("aguardando_pagamento");
+    // "Já paguei" nunca expira: a V precisa conferir.
+    expect((await getOrder(informado.id))!.status).toBe("pagamento_informado");
+  });
+
+  it("expira sozinho ao abrir a página do pedido e não aceita mais 'Já paguei'", async () => {
+    const { publicToken, id } = await newOrder();
+    await makeOverdue(id);
+    expect((await getOrderByToken(publicToken))!.status).toBe("cancelado");
+    await expect(reportPayment(publicToken)).rejects.toThrow(/prazo/);
+  });
+
+  it("a V pode reabrir um pedido expirado e confirmar o Pix", async () => {
+    const { id } = await newOrder();
+    await makeOverdue(id);
+    await expireOverdueOrders();
+
+    await reopenExpiredOrder(id);
+    const reopened = (await getOrder(id))!;
+    expect(reopened.status).toBe("aguardando_pagamento");
+    expect(reopened.paymentDueAt.getTime()).toBeGreaterThan(Date.now());
+
+    await confirmPayment(id);
+    expect((await getOrder(id))!.status).toBe("pago");
+  });
+
+  it("cancelamento pela V fica registrado como manual e não pode ser reaberto", async () => {
+    const { id } = await newOrder();
+    await cancelOrder(id);
+    expect((await getOrder(id))!.cancelReason).toBe("manual");
+    await expect(reopenExpiredOrder(id)).rejects.toThrow(/expiraram/);
   });
 });

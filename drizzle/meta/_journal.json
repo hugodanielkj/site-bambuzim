@@ -15,6 +15,20 @@
       "when": 1795791608533,
       "tag": "0001_catalogo",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796255490467,
+      "tag": "0002_prazo_pagamento",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796256088631,
+      "tag": "0003_estoque",
+      "breakpoints": true
     }
   ]
 }

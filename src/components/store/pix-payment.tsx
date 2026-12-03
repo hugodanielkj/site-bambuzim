@@ -6,10 +6,13 @@ import { reportPaymentAction } from "@/app/(loja)/actions";
 import { CheckIcon, CopyIcon } from "@/components/icons";
 import { Button, Card, ErrorNote, cx } from "@/components/ui";
 import { formatBRL } from "@/domain/money";
+import { PixCountdown } from "./pix-countdown";
 
 type Props = {
   token: string;
   totalCents: number;
+  /** Fim do prazo (ISO). Depois disso o pedido expira e a reserva é liberada. */
+  dueAt: string;
   pix: { copyPaste: string; qrCodeDataUrl: string } | null;
 };
 
@@ -17,7 +20,7 @@ type Props = {
  * No celular a cliente quase sempre paga pelo "copia e cola" (o QR fica na mesma tela).
  * Por isso o botão principal é COPIAR; o QR fica disponível para quem paga de outro aparelho.
  */
-export function PixPayment({ token, totalCents, pix }: Props) {
+export function PixPayment({ token, totalCents, pix, dueAt }: Props) {
   const router = useRouter();
   const [copied, setCopied] = useState(false);
   const [showQr, setShowQr] = useState(false);
@@ -60,6 +63,7 @@ export function PixPayment({ token, totalCents, pix }: Props) {
     <Card className="text-center">
       <p className="rotulo">Valor do Pix</p>
       <p className="font-display text-oliva mt-1 text-4xl">{formatBRL(totalCents)}</p>
+      <PixCountdown dueAt={dueAt} />
 
       <Button
         type="button"

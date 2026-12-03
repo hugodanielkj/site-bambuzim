@@ -10,6 +10,7 @@ import { ITEM_STATUS_LABEL, isPaid, refundDueCents } from "@/domain/order-status
 import { formatBrPhone } from "@/domain/phone";
 import { messages, whatsappLink } from "@/domain/whatsapp";
 import { formatDateTime } from "@/lib/dates";
+import { formatDeadline } from "@/domain/payment-deadline";
 import { publicUrl } from "@/server/env";
 import { getOrder } from "@/server/services/orders.service";
 import { getStoreSettings } from "@/server/services/settings.service";
@@ -20,6 +21,7 @@ import {
   markPickedUpAction,
   markRefundedAction,
   rejectPaymentAction,
+  reopenExpiredOrderAction,
   setItemsStatusAction,
 } from "../../../actions";
 
@@ -68,7 +70,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
           <h1 className="mt-1 text-[1.75rem] leading-tight">{order.customerName}</h1>
           <p className="text-musgo text-sm">{formatBrPhone(order.customerPhone)}</p>
         </div>
-        <OrderStatusBadge status={order.status} />
+        <OrderStatusBadge status={order.status} cancelReason={order.cancelReason} />
       </header>
 
       <a
@@ -80,6 +82,24 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
         <WhatsAppIcon size={18} /> {suggested.label}
       </a>
 
+      {/* Pedido que expirou sem pagamento: a V pode reabrir se o Pix caiu depois */}
+      {order.status === "cancelado" && order.cancelReason === "expirado" && (
+        <Card tone="pessego" className="space-y-3 text-sm">
+          <p>
+            Expirou sem pagamento
+            {order.cancelledAt ? ` em ${formatDateTime(order.cancelledAt)}` : ""}. Se o Pix caiu
+            depois do prazo, reabra o pedido e confirme o pagamento.
+          </p>
+          <ActionButton
+            action={reopenExpiredOrderAction.bind(null, order.id)}
+            variant="secondary"
+            block
+          >
+            Reabrir pedido
+          </ActionButton>
+        </Card>
+      )}
+
       {/* Ação principal do momento */}
       {(order.status === "aguardando_pagamento" || order.status === "pagamento_informado") && (
         <Card tone="salvia" className="space-y-3">
@@ -90,6 +110,12 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
             <br />
             <b className="text-lg">{formatBRL(order.totalCents)}</b>{" "}
             <span className="text-musgo">· identificador {order.code}</span>
+            {order.status === "aguardando_pagamento" && (
+              <>
+                <br />
+                <span className="text-musgo">Expira {formatDeadline(order.paymentDueAt)}</span>
+              </>
+            )}
           </p>
           <ActionButton
             action={confirmPaymentAction.bind(null, order.id)}

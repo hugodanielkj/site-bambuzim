@@ -17,7 +17,10 @@ const schema = z.object({
 
 export type Env = z.infer<typeof schema>;
 
+// Em produção a configuração é lida uma vez. Em desenvolvimento o Next recarrega o .env
+// quando ele muda; sem cache, a mudança vale na hora (sem reiniciar o servidor).
 let cached: Env | undefined;
+const shouldCache = process.env.NODE_ENV === "production";
 
 export function env(): Env {
   if (cached) return cached;
@@ -26,8 +29,8 @@ export function env(): Env {
     const issues = parsed.error.issues.map((i) => `  - ${i.path.join(".")}: ${i.message}`);
     throw new Error(`Configuração inválida no .env:\n${issues.join("\n")}`);
   }
-  cached = parsed.data;
-  return cached;
+  if (shouldCache) cached = parsed.data;
+  return parsed.data;
 }
 
 export function publicUrl(path: string): string {

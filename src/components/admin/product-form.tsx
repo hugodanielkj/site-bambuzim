@@ -50,6 +50,10 @@ export type ProductFormValues = {
   category: string;
   gender: Gender;
   isVisible: boolean;
+  /** Unidades ainda não vendidas por tamanho (tamanho ausente = sob demanda). */
+  stock: Record<string, number>;
+  /** Unidades reservadas em pedidos aguardando Pix, por tamanho. */
+  reserved: Record<string, number>;
   photos: { id: string; url: string }[];
 };
 
@@ -77,6 +81,10 @@ export function ProductForm({ product, suggestions, baseUrl }: Props) {
   const [category, setCategory] = useState(product?.category ?? "roupas");
   const [gender, setGender] = useState<Gender>(product?.gender ?? "unissex");
   const [sizes, setSizes] = useState<string[]>(product?.sizes ?? []);
+  // Texto do campo de quantidade por tamanho ("" = sob demanda).
+  const [stock, setStock] = useState<Record<string, string>>(() =>
+    Object.fromEntries(Object.entries(product?.stock ?? {}).map(([k, v]) => [k, String(v)])),
+  );
   const [brand, setBrand] = useState(product?.brand ?? "");
   const [store, setStore] = useState(product?.store ?? suggestions.lastStore);
   const [description, setDescription] = useState(product?.description ?? "");
@@ -169,6 +177,7 @@ export function ProductForm({ product, suggestions, baseUrl }: Props) {
     setName("");
     setPrice("");
     setSizes(findCategory(audience, category)?.hasSizes === false ? [ONE_SIZE] : []);
+    setStock({});
     setDescription("");
     setCreated(null);
     setError(undefined);
@@ -193,6 +202,12 @@ export function ProductForm({ product, suggestions, baseUrl }: Props) {
     formData.set("audience", audience);
     formData.set("category", category);
     formData.set("gender", gender);
+    formData.set(
+      "stock",
+      JSON.stringify(
+        Object.fromEntries(sizes.filter((s) => stock[s]?.trim()).map((s) => [s, Number(stock[s])])),
+      ),
+    );
 
     let newIndex = 0;
     const slots = photos.map((p) => {
@@ -457,6 +472,50 @@ export function ProductForm({ product, suggestions, baseUrl }: Props) {
           </div>
         )}
       </fieldset>
+
+      {sizes.length > 0 && (
+        <fieldset>
+          <legend className="text-oliva mb-1 text-sm font-semibold">
+            Quantidade disponível <span className="text-musgo font-normal">(opcional)</span>
+          </legend>
+          <p className="text-musgo mb-3 text-sm">
+            Em branco = sob demanda, sem limite. Com número, a peça esgota sozinha.
+          </p>
+          <div className="space-y-2">
+            {sizes.map((s) => {
+              const reserved = product?.reserved[s] ?? 0;
+              return (
+                <label
+                  key={s}
+                  className="ring-areia flex items-center gap-3 rounded-2xl bg-white/70 py-2 pr-2 pl-4 ring-1"
+                >
+                  <span className="text-oliva min-w-14 font-semibold">
+                    {s === ONE_SIZE ? "Unidades" : s}
+                  </span>
+                  <span className="text-musgo flex-1 text-xs">
+                    {reserved > 0
+                      ? `${reserved} reservada${reserved > 1 ? "s" : ""} aguardando Pix`
+                      : ""}
+                  </span>
+                  <input
+                    value={stock[s] ?? ""}
+                    onChange={(e) =>
+                      setStock((current) => ({
+                        ...current,
+                        [s]: e.target.value.replace(/\D/g, "").slice(0, 3),
+                      }))
+                    }
+                    inputMode="numeric"
+                    placeholder="∞"
+                    aria-label={`Quantidade ${s === ONE_SIZE ? "" : `no tamanho ${s}`}`}
+                    className={cx(inputClasses, "!w-20 shrink-0 py-2 text-center")}
+                  />
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+      )}
 
       <Field label="Loja" hint="Só você vê. Organiza sua lista de compras.">
         <Input

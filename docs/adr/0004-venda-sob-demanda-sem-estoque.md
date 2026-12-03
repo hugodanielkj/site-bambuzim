@@ -1,6 +1,6 @@
 # 0004: Venda sob demanda, sem estoque nem reserva
 
-**Status:** Aceita · 27/11/2026
+**Status:** Substituída pela [ADR 0010](0010-estoque-por-tamanho-com-reserva.md) em 02/12/2026 · original de 27/11/2026
 
 ## Contexto
 
