@@ -16,6 +16,7 @@ por Pix. A vendedora compra só o que já foi pago, com uma lista organizada por
 | [docs/02-produto.md](docs/02-produto.md)         | Jornadas (cliente e vendedora), regras de negócio, estados do pedido, escopo |
 | [docs/03-arquitetura.md](docs/03-arquitetura.md) | Camadas, pastas, modelo de dados, Pix, fotos, segurança, testes              |
 | [docs/04-design.md](docs/04-design.md)           | Direção visual, paleta, tipografia, componentes                              |
+| [docs/05-deploy.md](docs/05-deploy.md)           | Colocar no ar com Cloudflare Tunnel, atualizar e fazer backup                |
 | [docs/adr/](docs/adr/README.md)                  | Registros de decisão de arquitetura                                          |
 
 ## Rodando localmente
@@ -70,6 +71,8 @@ público. Duas opções:
    ```
    Depois coloque a URL `https://….trycloudflare.com` em `PUBLIC_BASE_URL` e reinicie.
    Para um endereço fixo, use um túnel nomeado do Cloudflare com domínio próprio.
+   Para o site ficar no ar no seu domínio, use o caminho completo em
+   [docs/05-deploy.md](docs/05-deploy.md) (Docker + túnel nomeado, como no Convergia Start).
 2. **Hospedar** (Railway, Render, Fly.io, VPS) com Postgres gerenciado e um volume para `storage/`.
 
 ## Scripts

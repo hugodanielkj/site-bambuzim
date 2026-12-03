@@ -1,0 +1,59 @@
+# Produção num servidor só (este computador ou uma VM), no mesmo padrão do Convergia Start.
+# Uso (ver docs/05-deploy.md):
+#   docker compose -f docker-compose.prod.yml --env-file .env.producao up -d --build
+# Segredos ficam em `.env.producao` (não versionado; modelo em `producao.env.exemplo`).
+# Nada fica exposto na rede: o mundo entra só pelo túnel da Cloudflare.
+name: bambuzim-prod
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: bambuzim
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD em .env.producao}
+      POSTGRES_DB: bambuzim
+    # Só este computador enxerga (127.0.0.1): backup e manutenção.
+    ports: ["127.0.0.1:55434:5432"]
+    volumes: [db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bambuzim -d bambuzim"]
+      interval: 5s
+      retries: 10
+
+  # Aplica as migrações do banco e termina; o site só sobe depois que ela der certo.
+  migrate:
+    build: { context: ., target: migrate }
+    environment:
+      DATABASE_URL: postgresql://bambuzim:${POSTGRES_PASSWORD}@db:5432/bambuzim
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  web:
+    build:
+      context: .
+      target: runtime
+      args:
+        PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?defina PUBLIC_BASE_URL em .env.producao}
+    restart: unless-stopped
+    env_file: .env.producao
+    environment:
+      DATABASE_URL: postgresql://bambuzim:${POSTGRES_PASSWORD}@db:5432/bambuzim
+      STORAGE_DIR: /data/storage
+    volumes: [fotos:/data/storage]
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?defina TUNNEL_TOKEN em .env.producao}
+    depends_on: [web]
+
+volumes:
+  db-data:
+  fotos:
